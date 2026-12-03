@@ -18,8 +18,9 @@ What gets written (glyphs are only moved; nothing else changes):
 
   * .glyphspackage: ``order.plist``;
   * .glyphs: the order of the ``glyphs`` list;
-  * either, if it has one: the font's ``glyphOrder`` custom parameter (which
-    overrides the file order on export), set to the same order;
+  * either: the font's ``glyphOrder`` custom parameter, added when it has none,
+    set to the same order. Glyphs.app's font view follows this parameter, not the
+    file order (without it Glyphs shows its own sorting), and export uses it;
   * UFO (also the UFOs a .designspace lists): ``public.glyphOrder`` in lib.plist.
 
 Usage, from a font repo (the sources in sources/config*.yaml):
@@ -197,7 +198,49 @@ def _param_names(head: str) -> list[str] | None:
     return [_untoken(t) for t in m.group(2).split(",\n") if t.strip()]
 
 
+def _skip_value(text: str, i: int) -> int:
+    """Index of the ';' ending the plist value that starts at ``i``."""
+    while text[i] != ";":
+        if text[i] in "{(":
+            i = _match_brace(text, i)
+        elif text[i] == '"':
+            i += 1
+            while text[i] != '"':
+                i += 2 if text[i] == "\\" else 1
+            i += 1
+        else:
+            i += 1
+    return i
+
+
+def _add_param(text: str, tokens: list[str]) -> str:
+    """``text`` (a font's top-level dictionary) with a new glyphOrder custom parameter:
+    first in the font's customParameters, creating that list (in Glyphs' alphabetical
+    key order) when the font has none."""
+    param = "{\nname = glyphOrder;\nvalue = (\n" + ",\n".join(tokens) + "\n);\n}"
+    pos = text.index("{") + 1
+    entry = re.compile(r'\s*("(?:[^"\\]|\\.)*"|[^\s=;{}()]+)\s*=\s*')
+    while True:
+        m = entry.match(text, pos)
+        if not m:
+            at = text.rindex("}")           # past the last key
+            break
+        key = m.group(1).strip('"')
+        if key == "customParameters":
+            start = m.end() + 1             # just past the "("
+            sep = "" if text[start:].lstrip().startswith(")") else ","
+            return text[:start] + "\n" + param + sep + text[start:]
+        if not key.startswith(".") and key > "customParameters":
+            at = m.start(1)
+            break
+        pos = _skip_value(text, m.end()) + 1
+    lead = "" if text[:at].endswith("\n") else "\n"
+    return text[:at] + lead + "customParameters = (\n" + param + "\n);\n" + text[at:]
+
+
 def _set_param(head: str, tokens: list[str]) -> str:
+    if not _PARAM.search(head):
+        return _add_param(head, tokens)
     return _PARAM.sub(lambda m: m.group(1) + "\n" + ",\n".join(tokens) + "\n" + m.group(3),
                       head, count=1)
 
@@ -240,24 +283,23 @@ class GlyphsPackage:
         return _effective(self.file_order, self.param)
 
     def in_order(self, wanted: list[str]) -> bool:
-        return self.file_order == wanted and self.param in (None, wanted)
+        return self.file_order == wanted and self.param == wanted
 
     def write(self, wanted: list[str]) -> None:
         toks = [self.tokens[n] for n in wanted]
         self.order_file.write_text("(\n" + ",\n".join(toks) + "\n)", encoding="utf-8")
-        if self.param is not None:
-            self.info_file.write_text(_set_param(self.info, toks), encoding="utf-8")
-        _verify_glyphs_package(self.path, wanted, self.param is not None)
+        self.info_file.write_text(_set_param(self.info, toks), encoding="utf-8")
+        _verify_glyphs_package(self.path, wanted)
 
 
-def _verify_glyphs_package(path: Path, wanted: list[str], param: bool) -> None:
+def _verify_glyphs_package(path: Path, wanted: list[str]) -> None:
     op = _openstep()
     got = list(op.loads((path / "order.plist").read_text(encoding="utf-8")))
     assert got == wanted, f"{path.name}: order.plist didn't come out as planned"
-    if param:
-        info = op.loads((path / "fontinfo.plist").read_text(encoding="utf-8"))
-        vals = [p["value"] for p in info.get("customParameters", []) if p.get("name") == "glyphOrder"]
-        assert list(vals[0]) == wanted, f"{path.name}: glyphOrder parameter didn't come out as planned"
+    info = op.loads((path / "fontinfo.plist").read_text(encoding="utf-8"))
+    vals = [p["value"] for p in info.get("customParameters", []) if p.get("name") == "glyphOrder"]
+    assert vals and list(vals[0]) == wanted, \
+        f"{path.name}: glyphOrder parameter didn't come out as planned"
 
 
 class GlyphsFile:
@@ -282,27 +324,27 @@ class GlyphsFile:
         return _effective(self.file_order, self.param)
 
     def in_order(self, wanted: list[str]) -> bool:
-        return self.file_order == wanted and self.param in (None, wanted)
+        return self.file_order == wanted and self.param == wanted
 
     def write(self, wanted: list[str]) -> None:
         if len(set(self.file_order)) != len(self.file_order):
             raise ValueError("duplicate glyph names: fix those first")
-        head = self.text[:self.start]
-        if self.param is not None:
-            head = _set_param(head, [self.tokens[n] for n in wanted])
         body = ",\n".join(self.by_name[n] for n in wanted) + "\n"
-        new = head + body + self.text[self.end:]
+        new = _set_param(self.text[:self.start] + body + self.text[self.end:],
+                         [self.tokens[n] for n in wanted])
         # check before writing: same font, only the glyph order differs
         op = _openstep()
         before, after = op.loads(self.text), op.loads(new)
         assert [g["glyphname"] for g in after["glyphs"]] == wanted
         key = lambda g: g["glyphname"]  # noqa: E731
         assert sorted(before["glyphs"], key=key) == sorted(after["glyphs"], key=key)
+        assert [list(p["value"]) for p in after.get("customParameters", [])
+                if p.get("name") == "glyphOrder"][0] == wanted
         for d in (before, after):
             d.pop("glyphs")
-            for p in d.get("customParameters", []):
-                if p.get("name") == "glyphOrder":
-                    p["value"] = None
+            rest = [p for p in d.pop("customParameters", []) if p.get("name") != "glyphOrder"]
+            if rest:
+                d["customParameters"] = rest
         assert before == after, "something other than the glyph order would change"
         self.path.write_text(new, encoding="utf-8")
 
@@ -363,9 +405,14 @@ def plan(path: Path, reference: list[str]) -> dict:
 
 
 def describe(p: dict) -> str:
-    what = "in Abhaya Libre order" if p["ok"] else (
-        f"{p['moved']} of {p['glyphs']} glyphs out of place" if p["moved"]
-        else "glyphOrder parameter differs from the file order")
+    if p["ok"]:
+        what = "in Abhaya Libre order"
+    elif p["moved"]:
+        what = f"{p['moved']} of {p['glyphs']} glyphs out of place"
+    elif p["path"].suffix != ".ufo" and not p["param"]:
+        what = "no glyphOrder custom parameter (Glyphs.app shows its own order)"
+    else:
+        what = "glyphOrder parameter differs from the file order"
     extra = f"; {len(p['extra'])} not in Abhaya Libre" if p["extra"] else ""
     return f"{p['path'].name}: {what}{extra}"
 

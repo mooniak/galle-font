@@ -1,0 +1,108 @@
+{
+  "id": "galle",
+  "family": "Galle",
+  "scripts": [
+    "Sinh"
+  ],
+  "version": "0.060",
+  "channel": "canary",
+  "commit": "202f390146bcbb99c2844068cd7ad673c290d9b0",
+  "commit_short": "202f390",
+  "ref_name": "dev",
+  "repository": "mooniak/galle-font",
+  "run_url": "https://github.com/mooniak/galle-font/actions/runs/47044450923",
+  "actor": "pathumego",
+  "generated_at": "2026-12-03T05:43:21Z",
+  "qa": {
+    "profile": "mooniak",
+    "verdict": "fail",
+    "pass_rate": 73,
+    "counts": {
+      "ERROR": 1,
+      "FAIL": 1,
+      "WARN": 16,
+      "SKIP": 49,
+      "INFO": 11,
+      "PASS": 80
+    },
+    "total_checks": 158
+  },
+  "stage": {
+    "n": 9,
+    "name": "Conjunct layer",
+    "cumulative": 100,
+    "total": 110,
+    "gate_met": true,
+    "kernel_checkable_complete": true,
+    "kernel_complete": null,
+    "unverified_kernel_entries": [
+      "classic-conjuncts",
+      "conjunct-i-forms",
+      "ksha",
+      "rakaransaya",
+      "repaya",
+      "yansaya"
+    ]
+  },
+  "files": [
+    {
+      "path": "fonts/otf/GalleCANARY-Regular.otf",
+      "format": "otf",
+      "bytes": 98532,
+      "sha256": "ba24c0fd09a377aaad84dcc3479cf4103a484b2f5b8d14381fb851aaee1a9056",
+      "style": "Regular",
+      "kind": "static"
+    },
+    {
+      "path": "fonts/ttf/GalleCANARY-Regular.ttf",
+      "format": "ttf",
+      "bytes": 380952,
+      "sha256": "e94c808d5bf6c6492e3985b6de528ee766e33ab233a018c259fa21927bc6f619",
+      "style": "Regular",
+      "kind": "static"
+    },
+    {
+      "path": "fonts/webfonts/GalleCANARY-Regular.woff2",
+      "format": "woff2",
+      "bytes": 102404,
+      "sha256": "815df0481cc5f4e4ece5570bd222a2f62f9bdb60e03e2b28b0c07c301fe4497d",
+      "style": "Regular",
+      "kind": "static"
+    }
+  ],
+  "proof_gate": {
+    "stage": 9,
+    "gated": true,
+    "shown": [
+      "classical-texts",
+      "conjuncts",
+      "devanagari-pangram",
+      "display-strings",
+      "indo-arabic-numerals",
+      "kern-pairs",
+      "libreoffice-ui-strings",
+      "marks",
+      "mixed-script",
+      "multiscript",
+      "numerals",
+      "ot-features",
+      "pali-and-sanskrit-words",
+      "prose",
+      "punctuation",
+      "rakar",
+      "shape-groups",
+      "signs-combinations",
+      "sinhala-alphabet",
+      "sinhala-pangram",
+      "spacing_strings",
+      "structured-texts",
+      "tamil-pangram",
+      "test-texts-stages"
+    ],
+    "withheld": [],
+    "missing_for_next": [
+      "෴"
+    ],
+    "scripts": []
+  }
+}
